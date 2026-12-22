@@ -1,0 +1,1 @@
+{"text":"[  0.49 s] load 84 daily max-temperature grids\n[  0.23 s] mean high (Cell Statistics)\n(84, 621, 1405) -> (621, 1405)\nmean high 16 to 79 F\n","error":null,"images":["isotherms.png"],"tables":[],"seconds":1.1}
