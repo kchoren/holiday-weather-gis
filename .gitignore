@@ -1,0 +1,6 @@
+# downloaded data and generated outputs
+holiday_data/
+holiday_gis_layers/
+__pycache__/
+.ipynb_checkpoints/
+*.pdf

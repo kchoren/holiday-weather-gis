@@ -1,0 +1,806 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Where should you go for the Holidays (statistically speaking)</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+<style>
+	:root {
+		--navy: #0b2545;
+		--navy-2: #13315c;
+		--snow: #f4f8fb;
+		--ink: #1b2a3a;
+		--muted: #5b6b7c;
+		--accent: #c8102e;
+		--green: #1f7a4d;
+		--line: #d5dee8;
+	}
+	* { box-sizing: border-box; }
+	body { margin: 0; font: 16px/1.5 "Segoe UI", system-ui, sans-serif; color: var(--ink); background: var(--snow); display: flex; height: 100vh; }
+
+	/* sidebar: the list of steps */
+	nav { width: 260px; background: var(--navy); color: #fff; display: flex; flex-direction: column; flex-shrink: 0; }
+	nav h1 { font-size: 17px; margin: 0; padding: 20px 20px 4px; line-height: 1.3; }
+	nav p { margin: 0; padding: 0 20px 16px; color: #9fb3c8; font-size: 13px; }
+	nav ol { list-style: none; margin: 0; padding: 0; overflow-y: auto; flex: 1; }
+	nav li { padding: 10px 20px; cursor: pointer; border-left: 4px solid transparent; font-size: 14px; display: flex; gap: 10px; align-items: baseline; }
+	nav li:hover { background: var(--navy-2); }
+	nav li.active { background: var(--navy-2); border-left-color: var(--accent); }
+	nav li .dot { width: 10px; height: 10px; border-radius: 50%; border: 2px solid #5f7a99; flex-shrink: 0; }
+	nav li.done .dot { background: #4cc38a; border-color: #4cc38a; }
+	nav .tools { padding: 14px 20px; border-top: 1px solid var(--navy-2); display: flex; gap: 8px; }
+
+	/* middle column: step text, code, output */
+	main { flex: 1 1 40%; min-width: 380px; overflow-y: auto; padding: 24px 28px 60px; }
+	main h2 { margin: 0 0 6px; font-size: 24px; color: var(--navy); }
+	.intro { color: var(--muted); margin: 0 0 14px; font-size: 16px; }
+	.bar { display: flex; gap: 10px; margin: 14px 0; align-items: center; flex-wrap: wrap; }
+	button { font: inherit; font-size: 14px; padding: 8px 16px; border-radius: 6px; border: 1px solid var(--line); background: #fff; color: var(--ink); cursor: pointer; }
+	button:hover { border-color: var(--navy-2); }
+	button.primary { background: var(--accent); border-color: var(--accent); color: #fff; font-weight: 600; font-size: 16px; padding: 10px 24px; }
+	button.primary:hover { background: #a60d26; }
+	button:disabled { opacity: .5; cursor: default; }
+	nav button { background: transparent; color: #cfe0f1; border-color: #3b5a80; }
+	.status { color: var(--muted); font-size: 14px; }
+
+	/* code */
+	details.code { margin: 8px 0 14px; }
+	details.code summary { cursor: pointer; color: var(--navy-2); font-weight: 600; font-size: 14px; }
+	pre { margin: 8px 0 0; background: #0f1b2d; color: #dbe7f3; padding: 14px 18px; border-radius: 8px; overflow-x: auto; font: 13px/1.5 Consolas, "Cascadia Mono", monospace; tab-size: 4; }
+	pre.code { max-height: 45vh; }
+	.c { color: #7f9bb5; font-style: italic; }
+	.s { color: #f2c572; }
+	.k { color: #ff8f8f; }
+	.n { color: #8fd4a8; }
+
+	/* output */
+	.panel { background: #fff; border: 1px solid var(--line); border-radius: 10px; padding: 14px 18px; margin: 0 0 18px; }
+	.panel h3 { margin: 0 0 10px; font-size: 13px; text-transform: uppercase; letter-spacing: .06em; color: var(--muted); }
+	.panel pre { background: var(--snow); color: var(--ink); border: 1px solid var(--line); max-height: 40vh; }
+	.panel.err pre { background: #fff1f1; color: #8a1220; }
+	.figure img { width: 100%; display: block; margin: 0 auto; cursor: zoom-in; border-radius: 6px; }
+	table { border-collapse: collapse; width: 100%; font-size: 14px; }
+	th, td { text-align: left; padding: 5px 10px; border-bottom: 1px solid var(--line); }
+	th { color: var(--muted); font-weight: 600; font-size: 12px; text-transform: uppercase; }
+	td.num { text-align: right; font-variant-numeric: tabular-nums; }
+	.spinner { display: none; color: var(--accent); font-weight: 600; }
+	body.busy .spinner { display: inline; }
+
+	/* right column: map and station chart */
+	#mapcol { flex: 1 1 60%; min-width: 420px; display: flex; flex-direction: column; border-left: 1px solid var(--line); }
+	#mapwrap { flex: 1; position: relative; min-height: 200px; }
+	#map { position: absolute; inset: 0; background: #1b2a3a; }
+	#detail { display: none; height: 290px; flex-shrink: 0; border-top: 1px solid var(--line); background: #fff; padding: 8px 16px 10px; position: relative; }
+	#detail.show { display: block; }
+	#detail h4 { margin: 0; font-size: 15px; color: var(--navy); padding-right: 30px; }
+	#detail .sub { color: var(--muted); font-size: 13px; }
+	#detail .x { position: absolute; top: 6px; right: 10px; border: 0; background: none; font-size: 20px; padding: 2px 8px; cursor: pointer; }
+	#detail svg { width: 100%; height: 215px; display: block; }
+	#detail.tall { height: 540px; overflow-y: auto; }
+	#detail.tall svg { height: 190px; }
+	#chart2, .ctitle { display: none; }
+	#detail.tall #chart2, #detail.tall .ctitle { display: block; }
+	.ctitle { font-size: 12px; font-weight: 600; color: var(--navy-2); margin-top: 4px; }
+	#detail svg text { font: 11px "Segoe UI", sans-serif; fill: #5b6b7c; }
+	.maperr { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; color: var(--muted); padding: 30px; text-align: center; }
+
+	/* map controls */
+	.panelctl { max-height: calc(100vh - 60px); overflow-y: auto; background: #fff; padding: 10px 12px; border-radius: 8px; box-shadow: 0 1px 6px rgba(0, 0, 0, .3); font-size: 13px; line-height: 1.4; width: 235px; }
+	.panelctl h5 { margin: 0 0 4px; font-size: 12px; text-transform: uppercase; letter-spacing: .06em; color: var(--muted); }
+	.panelctl label { display: flex; align-items: center; gap: 7px; cursor: pointer; margin: 2px 0; }
+	.panelctl select { font: inherit; font-size: 13px; padding: 2px 4px; }
+	.panelctl .row { display: flex; gap: 6px; margin: 5px 0; align-items: center; }
+	.panelctl .row select { flex: 1; min-width: 0; }
+	.panelctl button { padding: 2px 10px; font-size: 13px; }
+	.panelctl input[type=range] { width: 100%; }
+	.panelctl hr { border: 0; border-top: 1px solid var(--line); margin: 8px 0; }
+	.sw { width: 11px; height: 11px; border-radius: 50%; border: 1.5px solid #fff; box-shadow: 0 0 0 1px #888; display: inline-block; }
+	.legend { background: #fff; padding: 6px 10px; border-radius: 6px; box-shadow: 0 1px 6px rgba(0, 0, 0, .3); font-size: 12px; width: 220px; }
+	.legend .ramp { height: 10px; border-radius: 3px; margin: 3px 0; }
+	.legend .ends { display: flex; justify-content: space-between; color: var(--muted); }
+	.zoombtns { display: flex; gap: 4px; }
+	.hublabel { font-weight: 600; font-size: 11px; padding: 0 4px; }
+	.toptip { font-weight: 700; font-size: 12px; padding: 1px 5px; }
+
+	/* click a figure to fill the screen */
+	#zoom { display: none; position: fixed; inset: 0; background: rgba(5, 12, 24, .92); z-index: 2000; align-items: center; justify-content: center; cursor: zoom-out; }
+	#zoom img { max-width: 96vw; max-height: 96vh; background: #fff; border-radius: 6px; }
+	#zoom.show { display: flex; }
+</style>
+</head>
+<body>
+<nav>
+	<h1>Where should you go for the Holidays (statistically speaking)</h1>
+	<p>Using climate data to pick the perfect vacation spot</p>
+	<ol id="steps"></ol>
+	<div class="tools">
+		<button id="runAll">Run all</button>
+		<button id="reset">Reset</button>
+	</div>
+</nav>
+<main>
+	<h2 id="title"></h2>
+	<p class="intro" id="intro"></p>
+	<details class="code" open>
+		<summary>Code for this step</summary>
+		<pre class="code" id="code"></pre>
+	</details>
+	<div class="bar">
+		<button class="primary" id="run">Run this step &#9654;</button>
+		<button id="next">Next step &rarr;</button>
+		<span id="homePick" style="display:none;align-items:center;gap:6px;font-size:14px">Starting from
+			<select id="homeSel" style="font:inherit;font-size:14px;padding:5px 6px">
+				<option value="PANC">Anchorage</option>
+				<option value="PAFA">Fairbanks</option>
+				<option value="PAJN">Juneau</option>
+			</select>
+		</span>
+		<span class="spinner" id="spin">Running&hellip;</span>
+		<span class="status" id="status"></span>
+	</div>
+	<div id="output"></div>
+</main>
+<section id="mapcol">
+	<div id="mapwrap"><div id="map"></div></div>
+	<div id="detail">
+		<button class="x" id="detailClose" title="Close">&times;</button>
+		<h4 id="detailTitle"></h4>
+		<div class="sub" id="detailSub"></div>
+		<div class="ctitle" id="t1"></div>
+		<svg id="chart" viewBox="0 0 800 215" preserveAspectRatio="xMidYMid meet"></svg>
+		<div class="ctitle" id="t2"></div>
+		<svg id="chart2" viewBox="0 0 800 215" preserveAspectRatio="xMidYMid meet"></svg>
+	</div>
+</section>
+<div id="zoom"><img alt=""></div>
+
+<script>
+	let steps = [];
+	let current = 0;
+	const done = new Set();
+	const $ = id => document.getElementById(id);
+	const esc = s => String(s).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+
+	// ------------------------------------------------------------ steps panel
+	// light Python highlighting: comments, strings, keywords, numbers
+	function highlight(src) {
+		const re = /(#.*$)|("""[\s\S]*?"""|\b[fr]?"[^"\n]*"|\b[fr]?'[^'\n]*'|"[^"\n]*"|'[^'\n]*')|\b(import|from|for|in|if|def|return|with|as|del|and|or|not|lambda|else|elif|True|False|None)\b|(\b\d+\.?\d*\b)/gm;
+		return esc(src).replace(re, (m, c, s, k, n) => c ? `<span class="c">${m}</span>` : s ? `<span class="s">${m}</span>` : k ? `<span class="k">${m}</span>` : `<span class="n">${m}</span>`);
+	}
+
+	function renderNav() {
+		$("steps").innerHTML = "";
+		steps.forEach((s, i) => {
+			const li = document.createElement("li");
+			li.className = (i === current ? "active " : "") + (done.has(i) ? "done" : "");
+			li.innerHTML = `<span class="dot"></span><span>${s.title.replace(/^Step (\d+)\.\s*/, "$1. ")}</span>`;
+			li.onclick = () => show(i);
+			$("steps").appendChild(li);
+		});
+	}
+
+	// show a step's description and code, clear the previous output, and let the map react
+	function show(i) {
+		current = i;
+		const s = steps[i];
+		$("title").textContent = s.title;
+		$("intro").textContent = s.intro;
+		$("code").innerHTML = highlight(s.code);
+		$("output").innerHTML = "";
+		$("status").textContent = "";
+		$("next").disabled = i === steps.length - 1;
+		renderNav();
+		$("code").scrollTop = 0;
+		$("homePick").style.display = s.title.startsWith("Step 5") ? "inline-flex" : "none";     // only Step 5 uses a home city
+		onStepShown(s.title);
+	}
+
+	function table(t) {
+		const head = t.columns.map(c => `<th>${c.replace(/_/g, " ")}</th>`).join("");
+		const body = t.rows.map(r => "<tr>" + r.map(v => `<td${isNaN(v) || v === "" ? "" : ' class="num"'}>${v}</td>`).join("") + "</tr>").join("");
+		return `<div class="panel"><h3>${t.heading}</h3><table><tr>${head}</tr>${body}</table></div>`;
+	}
+
+	// run a step on the server, then draw its figures, tables and printed output
+	async function run(i) {
+		document.body.classList.add("busy");
+		$("run").disabled = true;
+		$("status").textContent = "";
+		try {
+			const r = await (await fetch("/api/run", {method: "POST", body: JSON.stringify({step: i, home: $("homeSel").value})})).json();
+			if (i !== current) show(i);
+			let html = "";
+			r.images.forEach(name => html += `<div class="panel figure"><img src="/img/${name}?t=${Date.now()}" alt="${name}"></div>`);
+			r.tables.forEach(t => html += table(t));
+			if (r.text.trim()) html += `<div class="panel"><h3>Printed output</h3><pre>${esc(r.text)}</pre></div>`;
+			if (r.error) html += `<div class="panel err"><h3>Error</h3><pre>${esc(r.error)}</pre></div>`;
+			$("output").innerHTML = html;
+			if (!r.error) {
+				// the server also ran any earlier steps that had not run yet
+				for (let j = 0; j <= i; j++) done.add(j);
+				const s1i = stepIndex("Step 1");
+				if (map && i >= s1i) enableStep1(i === s1i);
+				const n = stepNumber(steps[i].title);          // a step also runs every earlier step, so unlock their layers too
+				if (map && n >= 2) enableResults(n, n <= 5);        // a later step also runs Step 1 first, so unlock without replaying
+				$("status").textContent = `Finished in ${r.seconds} s`;
+			}
+			renderNav();
+		} catch (e) {
+			$("status").textContent = "Could not reach the server: " + e;
+		}
+		document.body.classList.remove("busy");
+		$("run").disabled = false;
+	}
+
+	$("run").onclick = () => run(current);
+	$("homeSel").onchange = () => { if (done.has(current)) run(current); };
+	$("next").onclick = () => show(current + 1);
+	$("runAll").onclick = async () => {
+		await run(steps.length - 1);
+		show(steps.length - 1);
+	};
+	$("reset").onclick = async () => {
+		await fetch("/api/reset", {method: "POST", body: "{}"});
+		done.clear();
+		if (map) { disableStep1(); disableStep2(); }
+		show(0);
+	};
+	document.addEventListener("keydown", e => {
+		if (e.target.matches("select, input")) return;
+		if (e.key === "ArrowRight" && current < steps.length - 1) show(current + 1);
+		if (e.key === "ArrowLeft" && current > 0) show(current - 1);
+		if (e.key === "Enter") run(current);
+		if (e.key === "Escape") $("zoom").classList.remove("show");
+	});
+	// click a figure to enlarge it, click again to close
+	document.addEventListener("click", e => {
+		if (e.target.matches(".figure img")) {
+			$("zoom").querySelector("img").src = e.target.src;
+			$("zoom").classList.add("show");
+		} else if (e.target.closest("#zoom")) {
+			$("zoom").classList.remove("show");
+		}
+	});
+
+	// ------------------------------------------------------------ map
+	let map, prism = {on: false, meta: null, overlay: null, timer: null};
+	const groups = {};                   // point layers by name
+	let selectedRing = null;
+
+	// what the map should show when a step is selected (more steps get entries as we build them)
+	function onStepShown(title) {
+		if (!map) return;
+		// e.g. if (title.startsWith("Step 3")) setPrism(true);
+	}
+
+	function initMap() {
+		if (typeof L === "undefined") {
+			$("map").innerHTML = '<div class="maperr">The Leaflet map library could not be loaded. It needs an internet connection.</div>';
+			return;
+		}
+		// one shared canvas renderer for every point and the selection ring; a second canvas would sit on top and swallow clicks
+		map = L.map("map", {renderer: L.canvas({padding: 0.5}), zoomSnap: 0.25}).fitBounds([[54, -170], [71.5, -130]]);
+		// USGS Imagery Only from The National Map (public domain); tiles stop at zoom 16
+		L.tileLayer("https://basemap.nationalmap.gov/arcgis/rest/services/USGSImageryOnly/MapServer/tile/{z}/{y}/{x}", {
+			maxZoom: 16, attribution: "Imagery: USGS The National Map"
+		}).addTo(map);
+
+		// state outlines (U.S. Census Bureau, 2023, 1:5,000,000) in a pane above the data grids that ignores clicks
+		map.createPane("states").style.zIndex = 450;
+		map.getPane("states").style.pointerEvents = "none";
+		const statesRenderer = L.svg({pane: "states"});
+		fetch("/state_boundaries.geojson").then(r => r.json()).then(shapes => {
+			// a dark casing under a thin white line stays visible on both imagery and colored grids
+			[{color: "#000", weight: 2.5, opacity: 0.45}, {color: "#fff", weight: 1, opacity: 0.8}].forEach(style =>
+				L.geoJSON(shapes, {pane: "states", renderer: statesRenderer, interactive: false, style: {...style, fill: false}}).addTo(map));
+		});
+
+		// one panel holds the point-layer switches, the zoom shortcuts and the PRISM layer picker
+		const ctl = L.control({position: "topright"});
+		ctl.onAdd = () => {
+			const d = L.DomUtil.create("div", "panelctl");
+			d.innerHTML = `
+				<h5>Stations (click for data)</h5>
+				<div style="color:#777;font-size:11px;margin-bottom:3px">Full or mostly full records only (data on 75%+ of days)</div>
+				<label><input type="checkbox" id="lyAsos" checked><span class="sw" style="background:#1d6fb8"></span> ASOS airport weather <span id="nAsos" style="color:#888"></span></label>
+				<label><input type="checkbox" id="lyCoop" checked><span class="sw" style="background:#e07a1f"></span> COOP snow observers <span id="nCoop" style="color:#888"></span></label>
+				<label><input type="checkbox" id="lyAir" checked><span class="sw" style="background:#c8102e"></span> Major hubs <span id="nAir" style="color:#888"></span></label>
+				<hr>
+				<h5>PRISM daily grid</h5>
+				<label><input type="checkbox" id="lyPrism"> Show grid</label>
+				<div class="row"><select id="pVar"></select></div>
+				<div class="row"><select id="pYear"></select><select id="pDay"></select><button id="pPlay" title="Step through the week">&#9654;</button></div>
+				<div class="row"><span>Opacity</span><input type="range" id="pOp" min="0.1" max="1" step="0.05" value="0.75"></div>
+				<hr>
+				<h5>Step 1: the stack</h5>
+				<div id="s1note" style="color:#777;font-size:11px">Run Step 1 to unlock</div>
+				<label><input type="checkbox" id="lyStack" disabled> Stacked daily grids</label>
+				<div class="row"><input type="range" id="sK" min="1" max="84" value="84" disabled><button id="sPlay" disabled title="Add the grids one at a time">&#9654;</button></div>
+				<div id="sLabel" style="color:#555;font-size:12px"></div>
+				<label><input type="checkbox" id="lyIso" disabled> Isotherms (<span style="color:#e6c200;font-weight:700;text-shadow:0 0 1px #555">72&deg;F</span>, <span style="color:#3b8bff;font-weight:600">32&deg;F</span>)</label>
+				<hr>
+				<h5>Step results</h5>
+				<div id="s2note" style="color:#777;font-size:11px">Run Step 2 to unlock</div>
+				<label><input type="checkbox" id="lyS2" disabled> Show layer</label>
+				<div class="row"><select id="s2Var" disabled></select></div>
+				<label><input type="checkbox" id="lyTop" disabled checked> Top places</label>
+				<div style="font-size:11px;color:#666;line-height:1.5"><span class="sw" style="background:#fff;box-shadow:0 0 0 2px #3b8bff"></span> snowy airport &nbsp;<span class="sw" style="background:#ffc107;box-shadow:0 0 0 2px #b30000"></span> tropical airport<br><span class="sw" style="background:#fff;box-shadow:0 0 0 2px #1b5e9b"></span> snowy holiday</div>
+				<hr>
+				<div class="zoombtns"><button data-view="48">Lower 48</button><button data-view="ak">Alaska</button><button data-view="hi">Hawaii</button></div>`;
+			L.DomEvent.disableClickPropagation(d);
+			L.DomEvent.disableScrollPropagation(d);
+			return d;
+		};
+		ctl.addTo(map);
+
+		const legend = L.control({position: "bottomleft"});
+		legend.onAdd = () => {
+			const d = L.DomUtil.create("div", "legend");
+			d.id = "legend";
+			d.style.display = "none";
+			return d;
+		};
+		legend.addTo(map);
+
+		// click the map with the PRISM grid on to read the cell value
+		map.on("click", async e => {
+			if (s2.on) {
+				const r = await (await fetch(`/api/result/value?layer=${$("s2Var").value}&lat=${e.latlng.lat}&lon=${e.latlng.lng}`)).json();
+				const label = prism.meta.results[$("s2Var").value].label;
+				L.popup().setLatLng(e.latlng).setContent(r.value === null ? "No data here" : `<b>${r.value}${r.unit}</b><br>${label}`).openOn(map);
+				return;
+			}
+			if (!prism.on) return;
+			const r = await (await fetch(`/api/prism/value?var=${$("pVar").value}&date=${prismDate()}&lat=${e.latlng.lat}&lon=${e.latlng.lng}`)).json();
+			const v = prism.meta.vars[$("pVar").value];
+			L.popup().setLatLng(e.latlng).setContent(r.value === null ? "No PRISM data here" : `<b>${r.value} ${r.unit}</b><br>${v.label}<br>${$("pYear").value}-12-${$("pDay").value}`).openOn(map);
+		});
+
+		document.querySelectorAll("[data-view]").forEach(b => b.onclick = () => {
+			const v = {"48": [[24, -125], [50, -66]], ak: [[54, -170], [71.5, -130]], hi: [[18.7, -160.5], [22.5, -154.5]]}[b.dataset.view];
+			map.fitBounds(v);
+		});
+		$("lyAsos").onchange = e => toggle("asos", e.target.checked);
+		$("lyCoop").onchange = e => toggle("coop", e.target.checked);
+		$("lyAir").onchange = e => toggle("airports", e.target.checked);
+		$("lyStack").onchange = e => setStack(e.target.checked);
+		$("sK").oninput = () => { stopStack(); if (!$("lyStack").checked) setStack(true); showFrame(); };
+		$("sPlay").onclick = playStack;
+		$("lyIso").onchange = e => setIsotherms(e.target.checked);
+		$("lyS2").onchange = e => setS2(e.target.checked);
+		$("lyTop").onchange = e => { if (s2.tops) e.target.checked ? s2.tops.addTo(map) : map.removeLayer(s2.tops); };
+		$("s2Var").onchange = updateS2;
+		loadStations();
+		loadPrismControls();
+	}
+
+	function toggle(name, on) {
+		if (groups[name]) on ? groups[name].addTo(map) : map.removeLayer(groups[name]);
+	}
+
+	// ---- station points
+	async function loadStations() {
+		const r = await fetch("/api/stations");
+		if (!r.ok) {
+			$("nAsos").textContent = "(failed to load)";
+			return;
+		}
+		const s = await r.json();
+		const mk = (rows, kind, color, radius, lonI, latI, label) => L.layerGroup(rows.map(row => {
+			const m = L.circleMarker([row[latI], row[lonI]], {radius, color: "#fff", weight: 0.8, fillColor: color, fillOpacity: 0.9, bubblingMouseEvents: false});
+			m.hubName = label(row);
+			m.bindTooltip(m.hubName);
+			m.on("click", () => selectStation(kind, row[0], label(row), m.getLatLng()));
+			return m;
+		}));
+		groups.coop = mk(s.coop, "coop", "#e07a1f", 2.5, 3, 4, r => `${r[1]} (${r[2]})`);
+		groups.asos = mk(s.asos, "asos", "#1d6fb8", 3.5, 1, 2, r => r[0]);
+		groups.airports = mk(s.airports, "airport", "#c8102e", 7, 2, 3, r => r[1]);
+		// the hubs carry always-on name labels, since the basemap has no city names
+		// crowded neighbors get their label on another side of the dot so the names don't cover each other
+		const side = {"Los Angeles": "left", "San Diego": "left", "Palm Springs": "top", "San Antonio": "left", "Tampa": "left"};
+		const nudge = {right: [7, 0], left: [-7, 0], top: [0, -6]};
+		groups.airports.eachLayer(m => {
+			const direction = side[m.hubName] || "right";
+			m.unbindTooltip().bindTooltip(m.hubName, {permanent: true, direction, offset: nudge[direction], className: "hublabel"});
+		});
+		["coop", "asos", "airports"].forEach(n => groups[n].addTo(map));   // add order = draw order, so the sparser layers sit on top
+		$("nAsos").textContent = `(${s.asos.length.toLocaleString()})`;
+		$("nCoop").textContent = `(${s.coop.length.toLocaleString()})`;
+		$("nAir").textContent = `(${s.airports.length})`;
+	}
+
+	// ---- PRISM date picker
+	const prismDate = () => `${$("pYear").value}12${$("pDay").value}`;
+
+	async function loadPrismControls() {
+		prism.meta = await (await fetch("/api/prism/meta")).json();
+		const m = prism.meta;
+		$("pVar").innerHTML = Object.entries(m.vars).map(([k, v]) => `<option value="${k}">${v.label}</option>`).join("");
+		$("pYear").innerHTML = m.years.map(y => `<option>${y}</option>`).join("");
+		$("pDay").innerHTML = m.days.map(d => `<option value="${d}">Dec ${d}</option>`).join("");
+		$("pYear").value = 2023;
+		$("pDay").value = 25;
+		$("lyPrism").onchange = e => setPrism(e.target.checked);
+		["pVar", "pYear", "pDay"].forEach(id => $(id).onchange = updatePrism);
+		$("pOp").oninput = e => prism.overlay && prism.overlay.setOpacity(+e.target.value);
+		$("pPlay").onclick = playPrism;
+		onStepShown(steps[current] ? steps[current].title : "");
+	}
+
+	function setPrism(on) {
+		if (!prism.meta) return;
+		if (on && $("lyStack").checked) setStack(false);
+		if (on && s2.on) setS2(false);
+		prism.on = on;
+		$("lyPrism").checked = on;
+		if (on) {
+			if (!prism.overlay) {
+				prism.overlay = L.imageOverlay(`/prism/${$("pVar").value}_${prismDate()}.png`, prism.meta.bounds, {opacity: +$("pOp").value, interactive: false});
+			}
+			prism.overlay.addTo(map);
+			prism.overlay.bringToBack();
+			updatePrism();
+		} else {
+			if (prism.overlay) map.removeLayer(prism.overlay);
+			$("legend").style.display = "none";
+			stopPlay();
+		}
+	}
+
+	function updatePrism() {
+		if (!prism.on) return;
+		const v = prism.meta.vars[$("pVar").value];
+		prism.overlay.setUrl(`/prism/${$("pVar").value}_${prismDate()}.png`);
+		$("legend").style.display = "block";
+		$("legend").innerHTML = `<b>${v.label}</b> (${v.unit})<div class="ramp" style="background:linear-gradient(90deg,${v.stops.join(",")})"></div>
+			<div class="ends"><span>${v.vmin}</span><span>${(v.vmin + v.vmax) / 2}</span><span>${v.vmax}+</span></div>
+			<div>${$("pYear").value}-12-${$("pDay").value}</div>`;
+	}
+
+	// step through Dec 22-28 of the chosen year, then stop
+	function stopPlay() {
+		clearInterval(prism.timer);
+		prism.timer = null;
+		$("pPlay").innerHTML = "&#9654;";
+	}
+
+	function playPrism() {
+		if (prism.timer) return stopPlay();
+		if (!prism.on) setPrism(true);
+		$("pPlay").innerHTML = "&#10074;&#10074;";
+		$("pDay").value = 22;
+		updatePrism();
+		prism.timer = setInterval(() => {
+			const next = +$("pDay").value + 1;
+			if (next > 28) return stopPlay();
+			$("pDay").value = next;
+			updatePrism();
+		}, 1500);
+	}
+
+	// ------------------------------------------------------------ Step 1 layers: stacked grids and isotherms
+	const s1 = {ready: false, frames: null, labels: null, overlay: null, iso: null, timer: null, imgs: []};
+	const stepIndex = prefix => steps.findIndex(x => x.title.startsWith(prefix));
+
+	function disableStep1() {
+		stopStack();
+		if (s1.overlay && map.hasLayer(s1.overlay)) map.removeLayer(s1.overlay);
+		if (s1.iso && map.hasLayer(s1.iso)) map.removeLayer(s1.iso);
+		s1.ready = false;
+		s1.iso = null;
+		["lyStack", "sK", "sPlay", "lyIso"].forEach(id => $(id).disabled = true);
+		$("lyStack").checked = $("lyIso").checked = false;
+		$("s1note").textContent = "Run Step 1 to unlock";
+		$("sLabel").textContent = "";
+		if (!prism.on) $("legend").style.display = "none";
+	}
+
+	// called once Step 1 has run; builds the 84 running-average frames on the server, then plays them
+	async function enableStep1(autoplay) {
+		if (s1.ready) return;
+		s1.ready = true;
+		$("s1note").textContent = "Building 84 frames...";
+		const b = await (await fetch("/api/stack/build")).json();
+		s1.labels = b.labels;
+		s1.imgs = b.labels.map((_, k) => { const im = new Image(); im.src = `/stack/${k + 1}.png`; return im; });     // preload so playback is smooth
+		["lyStack", "sK", "sPlay", "lyIso"].forEach(id => $(id).disabled = false);
+		$("s1note").textContent = "Drag the slider to add grids to the stack";
+		// the dense station dots would hide the grids, so hide them (the hubs stay)
+		["lyAsos", "lyCoop"].forEach(id => { if ($(id).checked) $(id).click(); });
+		map.fitBounds([[24, -125], [50, -66]]);
+		if (autoplay) {
+			setStack(true, 1);
+			playStack();
+		}
+	}
+
+	function setStack(on, k) {
+		if (on && prism.on) setPrism(false);            // the daily-grid picker and the stack share the legend
+		if (on && s2.on) setS2(false);
+		$("lyStack").checked = on;
+		if (!on) {
+			if (s1.overlay) map.removeLayer(s1.overlay);
+			stopStack();
+			if (!prism.on) $("legend").style.display = "none";
+			return;
+		}
+		if (!s1.overlay) s1.overlay = L.imageOverlay("/stack/84.png", prism.meta.bounds, {opacity: +$("pOp").value, interactive: false});
+		s1.overlay.addTo(map);
+		s1.overlay.bringToBack();
+		if (k) $("sK").value = k;
+		showFrame();
+	}
+
+	function showFrame() {
+		const k = +$("sK").value, v = prism.meta.vars.tmax;
+		s1.overlay.setUrl(`/stack/${k}.png`);
+		$("sLabel").textContent = `${k} of 84 grids stacked (latest: ${s1.labels[k - 1]})`;
+		$("legend").style.display = "block";
+		$("legend").innerHTML = `<b>Average high of ${k} grid${k > 1 ? "s" : ""}</b> (&deg;F)<div class="ramp" style="background:linear-gradient(90deg,${v.stops.join(",")})"></div>
+			<div class="ends"><span>${v.vmin}</span><span>${(v.vmin + v.vmax) / 2}</span><span>${v.vmax}+</span></div>`;
+	}
+
+	function stopStack() {
+		clearInterval(s1.timer);
+		s1.timer = null;
+		$("sPlay").innerHTML = "&#9654;";
+	}
+
+	// add one grid every 150 ms; when the stack is complete, draw the isotherms
+	function playStack() {
+		if (s1.timer) return stopStack();
+		if (!$("lyStack").checked) setStack(true, 1);
+		if (+$("sK").value >= 84) $("sK").value = 1;
+		$("sPlay").innerHTML = "&#10074;&#10074;";
+		s1.timer = setInterval(() => {
+			const k = +$("sK").value + 1;
+			if (k > 84) {
+				stopStack();
+				if (!$("lyIso").checked) $("lyIso").click();
+				return;
+			}
+			$("sK").value = k;
+			showFrame();
+		}, 150);
+	}
+
+	async function setIsotherms(on) {
+		if (!on) {
+			if (s1.iso) map.removeLayer(s1.iso);
+			return;
+		}
+		if (!s1.iso) {
+			const r = await fetch("/api/isotherms");
+			if (!r.ok) {
+				$("lyIso").checked = false;
+				return;
+			}
+			const color = {72: "#ffe600", 32: "#3b8bff"};
+			s1.iso = L.geoJSON(await r.json(), {
+				interactive: false,
+				style: f => color[f.properties.high_F] ? {color: color[f.properties.high_F], weight: 3, opacity: 1} : {color: "#fff", weight: 1, opacity: 0.55}
+			});
+		}
+		s1.iso.addTo(map);
+	}
+
+	// ------------------------------------------------------------ results layers (Steps 2-4): one picker for every step raster
+	const s2 = {on: false, overlay: null, unlocked: 1, tops: null};
+	const stepNumber = title => { const m = title.match(/^Step (\d+)/); return m ? +m[1] : null; };
+
+	function disableStep2() {
+		setS2(false);
+		s2.unlocked = 1;
+		if (s2.tops) map.removeLayer(s2.tops);
+		s2.tops = null;
+		["lyS2", "s2Var", "lyTop"].forEach(id => $(id).disabled = true);
+		$("s2Var").innerHTML = "";
+		$("s2note").textContent = "Run Step 2 to unlock";
+	}
+
+	// called after step n has run: unlock its layers and, when n was just run, show the first of them
+	async function enableResults(n, justRun) {
+		if (n <= s2.unlocked && !justRun) return;
+		s2.unlocked = Math.max(s2.unlocked, n);
+		const keep = $("s2Var").value;
+		$("s2Var").innerHTML = Object.entries(prism.meta.results).filter(([k, v]) => v.step <= s2.unlocked)
+			.map(([k, v]) => `<option value="${k}">Step ${v.step}: ${v.label}</option>`).join("");
+		if (keep) $("s2Var").value = keep;
+		["lyS2", "s2Var", "lyTop"].forEach(id => $(id).disabled = false);
+		$("s2note").textContent = "Click the map to read a cell's value";
+		if (justRun) {
+			["lyAsos", "lyCoop"].forEach(id => { if ($(id).checked) $(id).click(); });          // station dots would hide the raster
+			map.fitBounds([[24, -125], [50, -66]]);
+			$("s2Var").value = Object.entries(prism.meta.results).find(([k, v]) => v.step === n)[0];
+			setS2(true);
+		}
+		await loadTops();
+	}
+
+	// labeled dots for the best places found so far; clicking one opens its chart
+	async function loadTops() {
+		const m = await (await fetch("/api/markers")).json();
+		if (s2.tops) map.removeLayer(s2.tops);
+		const style = {snowy: ["#fff", "#3b8bff"], tropical: ["#ffc107", "#b30000"], white: ["#fff", "#1b5e9b"]};
+		const layers = [];
+		Object.entries(m).forEach(([kind, rows]) => rows.forEach(r => {
+			const mk = L.circleMarker([r.lat, r.lon], {radius: 7, color: style[kind][1], weight: 3, fillColor: style[kind][0], fillOpacity: 1, bubblingMouseEvents: false});
+			mk.bindTooltip(`${r.label} ${(r.val * 100).toFixed(0)}%`, {direction: "right", offset: [8, 0], className: "toptip"});
+			mk.on("click", () => selectStation(kind === "white" ? "coop" : "asos", r.id, r.label, mk.getLatLng()));
+			layers.push(mk);
+		}));
+		s2.tops = L.layerGroup(layers);
+		if ($("lyTop").checked) s2.tops.addTo(map);
+	}
+
+	function setS2(on) {
+		s2.on = on;
+		$("lyS2").checked = on;
+		if (on) {
+			if ($("lyStack").checked) setStack(false);         // only one raster at a time, since they share the legend
+			if (prism.on) setPrism(false);
+			if (!s2.overlay) s2.overlay = L.imageOverlay("", prism.meta.bounds, {opacity: +$("pOp").value, interactive: false});
+			s2.overlay.addTo(map);
+			s2.overlay.bringToBack();
+			updateS2();
+		} else {
+			if (s2.overlay) map.removeLayer(s2.overlay);
+			if (!prism.on && !$("lyStack").checked) $("legend").style.display = "none";
+		}
+	}
+
+	function updateS2() {
+		if (!s2.on) return;
+		const k = $("s2Var").value, v = prism.meta.results[k];
+		s2.overlay.setUrl(`/result/${k}.png?t=${Date.now()}`);
+		$("legend").style.display = "block";
+		$("legend").innerHTML = `<b>${v.label}</b><div class="ramp" style="background:linear-gradient(90deg,${v.stops.join(",")})"></div>
+			<div class="ends"><span>${v.vmin * v.scale}${v.unit}</span><span>${(v.vmin + v.vmax) / 2 * v.scale}${v.unit}</span><span>${v.vmax * v.scale}${v.unit}+</span></div>
+			<div>${v.note}</div>`;
+	}
+
+	// ------------------------------------------------------------ station charts
+	async function selectStation(kind, id, label, latlng) {
+		if (selectedRing) map.removeLayer(selectedRing);
+		selectedRing = L.circleMarker(latlng, {radius: 11, color: "#f2b705", weight: 3, fill: false, interactive: false}).addTo(map);
+		$("detail").classList.add("show");
+		$("detailTitle").textContent = "Loading " + label + "...";
+		$("detailSub").textContent = "";
+		$("chart").innerHTML = "";
+		$("chart2").innerHTML = "";
+		$("detail").classList.toggle("tall", kind === "airport");      // hubs get two stacked charts
+		map.invalidateSize();
+		const d = await (await fetch(`/api/station?kind=${kind}&id=${encodeURIComponent(id)}`)).json();
+		$("detailTitle").textContent = d.title;
+		$("t1").textContent = $("t2").textContent = "";
+		if (kind === "asos") $("detailSub").textContent = skyChart(d, "chart");
+		else if (kind === "coop") snowChart(d);
+		else {
+			$("t1").textContent = "Daily high temperature";
+			$("t2").textContent = "Sky cover at local midday (11:00-14:59)";
+			$("detailSub").innerHTML = tempChart(d) + "<br>" + skyChart(d, "chart2");
+		}
+	}
+	$("detailClose").onclick = () => {
+		$("detail").classList.remove("show");
+		if (selectedRing) map.removeLayer(selectedRing);
+		map.invalidateSize();
+	};
+
+	// shared SVG pieces: plot area is x 50..790, y 10..175 in an 800 x 215 box
+	const X0 = 50, X1 = 790, Y0 = 10, Y1 = 175;
+	function yAxis(max, step, unit) {
+		let s = "";
+		for (let v = 0; v <= max; v += step) {
+			const y = Y1 - (v / max) * (Y1 - Y0);
+			s += `<line x1="${X0}" x2="${X1}" y1="${y}" y2="${y}" stroke="#e3eaf1"/><text x="${X0 - 6}" y="${y + 4}" text-anchor="end">${v}${unit}</text>`;
+		}
+		return s;
+	}
+
+	// ASOS: stacked bars of sky categories by year
+	function skyChart(d, svgId) {
+		const cols = ["#ffd166", "#f6e3a8", "#d4dce6", "#97a6b8", "#5b6b7c"];
+		const names = ["Clear", "Few", "Scattered", "Broken", "Overcast"];
+		const n = d.years.length, bw = (X1 - X0) / n;
+		let s = yAxis(100, 25, "%"), total = 0, sunny = 0;
+		d.years.forEach((y, i) => {
+			const t = y.counts.reduce((a, b) => a + b, 0) || 1;
+			total += t;
+			sunny += y.counts[0] + y.counts[1] + y.counts[2];
+			let acc = 0;
+			y.counts.forEach((c, k) => {
+				const h = (c / t) * (Y1 - Y0);
+				s += `<rect x="${X0 + i * bw + 4}" width="${bw - 8}" y="${Y1 - acc - h}" height="${h}" fill="${cols[k]}"><title>${y.year} ${names[k]}: ${(100 * c / t).toFixed(0)}%</title></rect>`;
+				acc += h;
+			});
+			s += `<text x="${X0 + i * bw + bw / 2}" y="${Y1 + 14}" text-anchor="middle">${y.year}</text>`;
+		});
+		s += names.map((nm, k) => `<rect x="${X0 + k * 95}" y="198" width="10" height="10" fill="${cols[k]}"/><text x="${X0 + k * 95 + 14}" y="207">${nm}</text>`).join("");
+		$(svgId).innerHTML = s;
+		return `${total.toLocaleString()} reports; "sunny" (scattered or better) ${(100 * sunny / total).toFixed(0)}% of the time. Bars show the cloudiest sky layer in each report.`;
+	}
+
+	// COOP: snow depth bars for Dec 24, 25, 26 in each year, with the 1-inch snowy-holiday line
+	function snowChart(d) {
+		const years = [...new Set(d.rows.map(r => r.day.slice(0, 4)))].sort();
+		if (!years.length) {
+			$("chart").innerHTML = "";
+			$("detailSub").textContent = "No snow-depth reports for this station.";
+			return;
+		}
+		const vals = d.rows.map(r => r.depth).filter(v => v !== null);
+		const max = Math.max(4, ...vals);
+		const niceMax = max <= 4 ? 4 : max <= 10 ? Math.ceil(max / 2) * 2 : Math.ceil(max / 10) * 10;
+		const step = niceMax <= 4 ? 1 : niceMax <= 10 ? 2 : niceMax <= 40 ? 10 : 20;
+		const bw = (X1 - X0) / years.length, shade = ["#9ec9e8", "#4a95cf", "#1b5e9b"];
+		let s = yAxis(niceMax, step, "\"");
+		let white = 0, seen = 0;
+		years.forEach((y, i) => {
+			[24, 25, 26].forEach((day, k) => {
+				const row = d.rows.find(r => r.day === `${y}-12-${day}`);
+				const x = X0 + i * bw + 4 + k * ((bw - 8) / 3), w = (bw - 8) / 3 - 1;
+				if (!row || row.depth === null) {
+					s += `<text x="${x + w / 2}" y="${Y1 - 3}" text-anchor="middle" fill="#aaa">&times;</text>`;
+					return;
+				}
+				const h = (row.depth / niceMax) * (Y1 - Y0);
+				s += `<rect x="${x}" width="${w}" y="${Y1 - h}" height="${h}" fill="${shade[k]}"><title>Dec ${day}, ${y}: ${row.depth}"</title></rect>`;
+				seen++;
+				if (row.depth >= 1) white++;
+			});
+			s += `<text x="${X0 + i * bw + bw / 2}" y="${Y1 + 14}" text-anchor="middle">${y}</text>`;
+		});
+		const y1 = Y1 - (1 / niceMax) * (Y1 - Y0);
+		s += `<line x1="${X0}" x2="${X1}" y1="${y1}" y2="${y1}" stroke="#c8102e" stroke-dasharray="5 4"/>`;
+		s += [24, 25, 26].map((dd, k) => `<rect x="${X0 + k * 80}" y="198" width="10" height="10" fill="${shade[k]}"/><text x="${X0 + k * 80 + 14}" y="207">Dec ${dd}</text>`).join("");
+		s += `<text x="${X0 + 270}" y="207" fill="#c8102e">red dashes = 1 inch (snowy holiday)</text>`;
+		$("chart").innerHTML = s;
+		$("detailSub").textContent = seen ? `${white} of ${seen} reported mornings had at least 1 inch on the ground (${(100 * white / seen).toFixed(0)}%). &times; = not reported.`.replace("&times;", "x") : "No snow-depth reports.";
+	}
+
+	// airports: daily highs by year as connected points over the 68-84 F band
+	function tempChart(d) {
+		const years = [...new Set(d.rows.map(r => r.day.slice(0, 4)))].sort();
+		const highs = d.rows.map(r => r.high).filter(v => v !== null);
+		if (!highs.length) {
+			$("chart").innerHTML = "";
+			return "No daily highs reported.";
+		}
+		const lo = Math.floor((Math.min(...highs, 60) - 5) / 20) * 20, hi = Math.ceil((Math.max(...highs, 90) + 2) / 20) * 20;
+		const yy = v => Y1 - ((v - lo) / (hi - lo)) * (Y1 - Y0);
+		const bw = (X1 - X0) / years.length;
+		let s = "";
+		for (let v = lo; v <= hi; v += 20) s += `<line x1="${X0}" x2="${X1}" y1="${yy(v)}" y2="${yy(v)}" stroke="#e3eaf1"/><text x="${X0 - 6}" y="${yy(v) + 4}" text-anchor="end">${v}&deg;</text>`;
+		s += `<rect x="${X0}" width="${X1 - X0}" y="${yy(84)}" height="${yy(68) - yy(84)}" fill="#1f7a4d" opacity="0.13"/>`;
+		s += `<text x="${X1 - 4}" y="${yy(84) + 12}" text-anchor="end" fill="#1f7a4d">68-84&deg;F target</text>`;
+		let inBand = 0;
+		years.forEach((y, i) => {
+			const pts = [22, 23, 24, 25, 26, 27, 28].map((day, k) => {
+				const row = d.rows.find(r => r.day === `${y}-12-${day}`);
+				return row && row.high !== null ? [X0 + i * bw + 6 + k * ((bw - 12) / 6), yy(row.high), row.high, day] : null;
+			}).filter(Boolean);
+			s += `<polyline fill="none" stroke="#13315c" stroke-width="1.5" points="${pts.map(p => p[0] + "," + p[1]).join(" ")}"/>`;
+			pts.forEach(p => {
+				s += `<circle cx="${p[0]}" cy="${p[1]}" r="2.6" fill="${p[2] >= 68 && p[2] <= 84 ? "#1f7a4d" : "#13315c"}"><title>Dec ${p[3]}, ${y}: ${p[2].toFixed(0)}&deg;F</title></circle>`;
+				if (p[2] >= 68 && p[2] <= 84) inBand++;
+			});
+			s += `<text x="${X0 + i * bw + bw / 2}" y="${Y1 + 14}" text-anchor="middle">${y}</text>`;
+		});
+		$("chart").innerHTML = s;
+		const mean = highs.reduce((a, b) => a + b, 0) / highs.length;
+		return `Mean high ${mean.toFixed(1)}&deg;F; ${inBand} of ${highs.length} days (${(100 * inBand / highs.length).toFixed(0)}%) from 68 to 84&deg;F (green dots).`;
+	}
+
+	// ------------------------------------------------------------ start
+	fetch("/api/steps").then(r => r.json()).then(s => {
+		steps = s;
+		show(0);
+	});
+	initMap();
+</script>
+</body>
+</html>
