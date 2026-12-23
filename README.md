@@ -7,7 +7,7 @@ about finding a snowy or tropical holiday in the lower 48 or Hawaii.
 
 `docs/` is a static copy of the interactive walkthrough. It shows saved output for each step, next to a map of
 the stations, daily grids and result layers. It needs no server, only a browser with internet access
-(for Leaflet and the basemap).
+(for Leaflet and the basemap). It can also be accessed here: <https://kchoren.github.io/holiday-weather-gis/>.
 
 To publish it, open the repository's **Settings > Pages**, choose **Deploy from a branch**, then `main` and `/docs`.
 
